@@ -1,9 +1,30 @@
+using BackEnd.Services;
 using Microsoft.AspNetCore.OpenApi;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
+// Register custom services for dependency injection
+builder.Services.AddSingleton<ICustomerService, CustomerService>();
+
+// Add controllers support
+builder.Services.AddControllers();
+
+// Configure CORS to allow frontend communication
+// Get the frontend URL from configuration (environment variable or appsettings.json)
+var frontendUrl = builder.Configuration["FRONTEND_URL"] ?? "http://localhost:5000";
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowFrontend", policy =>
+    {
+        policy.WithOrigins(frontendUrl, "https://localhost:5001", "http://localhost:5000", "http://localhost:5001")
+              .AllowAnyMethod()
+              .AllowAnyHeader()
+              .AllowCredentials();
+    });
+});
+
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi(options =>
 {
@@ -25,30 +46,13 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference();
 }
 
+// Apply CORS policy - must be before UseAuthorization
+app.UseCors("AllowFrontend");
+
 app.UseHttpsRedirection();
+app.UseAuthorization();
 
-var summaries = new[]
-{
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
-
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast = Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast");
+// Map controller routes
+app.MapControllers();
 
 app.Run();
-
-internal record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-}
